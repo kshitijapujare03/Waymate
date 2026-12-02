@@ -409,7 +409,7 @@
             background: #159b91;
             color: white;
             border-color: #159b91;
-            cursor: default;
+            cursor: pointer;
         }
 
         .no-recommendations {
@@ -1137,10 +1137,30 @@ function calculatePreferenceScore(destination, preferences) {
 
 
 // GET SAVED DESTINATIONS
+// GET THE CURRENT USER'S TRAVEL WALL STORAGE KEY
+function getSavedDestinationsStorageKey() {
+    const userId = localStorage.getItem("user_id");
+
+    if (!userId) {
+        return null;
+    }
+
+    return `savedDestinations_user_${userId}`;
+}
+
+
+// GET SAVED DESTINATIONS FOR THE LOGGED-IN USER
 function getSavedDestinations() {
+    const storageKey = getSavedDestinationsStorageKey();
+
+    // No logged-in user means an empty Travel Wall
+    if (!storageKey) {
+        return [];
+    }
+
     try {
         const saved = JSON.parse(
-            localStorage.getItem("savedDestinations") || "[]"
+            localStorage.getItem(storageKey) || "[]"
         );
 
         return Array.isArray(saved) ? saved : [];
@@ -1151,27 +1171,56 @@ function getSavedDestinations() {
     }
 }
 
-function isDestinationInTravelWall(destinationName) {
-    return getSavedDestinations().some(destination =>
-        (destination.name || "").toLowerCase() === destinationName.toLowerCase()
-    );
+function isDestinationInTravelWall(destination) {
+    return getSavedDestinations().some(saved => {
+        // Compare destination IDs when available
+        if (saved.id != null && destination.id != null) {
+            return String(saved.id) === String(destination.id);
+        }
+
+        // Otherwise compare destination names
+        return String(saved.name || "").toLowerCase() ===
+               String(destination.name || "").toLowerCase();
+    });
 }
 
 // SAVE TO TRAVEL WALL
 function saveToTravelWall(destination, button) {
+    const storageKey = getSavedDestinationsStorageKey();
+
+if (!storageKey) {
+    alert("Please log in to save destinations.");
+    window.location.href = "login.html";
+    return;
+}
     const savedDestinations = getSavedDestinations();
 
-    const alreadySaved = savedDestinations.some(item =>
-        (item.name || "").toLowerCase() === destination.name.toLowerCase()
-    );
+    const existingIndex = savedDestinations.findIndex(saved => {
+        if (saved.id != null && destination.id != null) {
+            return String(saved.id) === String(destination.id);
+        }
 
-    if (alreadySaved) {
-        button.textContent = "✓ Saved to My Travel Wall";
-        button.classList.add("saved");
-        button.disabled = true;
+        return String(saved.name || "").toLowerCase() ===
+               String(destination.name || "").toLowerCase();
+    });
+
+    // Already saved → remove it
+    if (existingIndex !== -1) {
+        savedDestinations.splice(existingIndex, 1);
+
+        localStorage.setItem(
+    storageKey,
+    JSON.stringify(savedDestinations)
+);
+
+        button.textContent = "♡ Keep in My Travel Wall";
+        button.classList.remove("saved");
+        button.setAttribute("aria-pressed", "false");
+
         return;
     }
 
+    // Not saved → add it
     savedDestinations.push({
         ...destination,
         travelWallStatus: "want_to_visit",
@@ -1185,9 +1234,9 @@ function saveToTravelWall(destination, button) {
         JSON.stringify(savedDestinations)
     );
 
-    button.textContent = "✓ Saved to My Travel Wall";
+    button.textContent = "✓ Saved to My Travel Wall · Remove";
     button.classList.add("saved");
-    button.disabled = true;
+    button.setAttribute("aria-pressed", "true");
 }
 
 // DISPLAY RECOMMENDATIONS
@@ -1243,10 +1292,10 @@ function displayRecommendations(recommendations) {
                 </button>
 
                 <button class="save-travel-wall" type="button">
-                    ${isDestinationInTravelWall(destination.name)
-                        ? "✓ Saved to My Travel Wall"
-                        : "♡ Keep in My Travel Wall"}
-                </button>
+    ${isDestinationInTravelWall(destination)
+        ? "✓ Saved to My Travel Wall · Remove"
+        : "♡ Keep in My Travel Wall"}
+</button>
             </div>
         `;
 
@@ -1259,11 +1308,12 @@ function displayRecommendations(recommendations) {
         );
 
         const saveButton = card.querySelector(".save-travel-wall");
-
-        if (isDestinationInTravelWall(destination.name)) {
-            saveButton.classList.add("saved");
-            saveButton.disabled = true;
-        }
+if (isDestinationInTravelWall(destination)) {
+    saveButton.classList.add("saved");
+    saveButton.setAttribute("aria-pressed", "true");
+} else {
+    saveButton.setAttribute("aria-pressed", "false");
+}
 
         saveButton.addEventListener("click", function(event) {
             event.stopPropagation();

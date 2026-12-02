@@ -999,6 +999,41 @@ function getAllTrips() {
     return [...databaseTrips];
 }
 
+// Places saved to Travel Wall + completed trips
+function getMemoryWallPlaces() {
+    const visitedTrips = getAllTrips().filter(isCompleted);
+
+    const savedStorageKey = getUserStorageKey(STORAGE_KEY);
+
+const savedPlaces = savedStorageKey
+    ? readStorage(savedStorageKey, [])
+    : [];
+
+    const visitedIds = new Set(
+        visitedTrips.map(place =>
+            String(
+                place.destination_id ??
+                place.backendId ??
+                place.id ??
+                ""
+            ).replace(/^db-/, "")
+        )
+    );
+
+    const savedWallPlaces = savedPlaces
+        .filter(place => {
+            const id = String(place.id ?? "");
+            return id && !visitedIds.has(id);
+        })
+        .map(place => ({
+            ...place,
+            name: place.name || "My Destination",
+            image: place.image_url || place.image || "",
+            travelWallStatus: "saved"
+        }));
+
+    return [...visitedTrips, ...savedWallPlaces];
+}
 async function loadDatabaseTrips() {
     const userId = localStorage.getItem("user_id");
 
@@ -1439,28 +1474,21 @@ function getBucketList() {
 function renderBucketList() {
     const manualItems = getBucketList();
 
-    const savedNames = new Set(
-        databaseSavedPlaces.map(place =>
-            String(place.name).toLowerCase()
-        )
-    );
-
-    const manualHTML = manualItems.map((item, index) => {
-        if (savedNames.has(String(item).toLowerCase())) {
-            return "";
-        }
-
-        return `
-            <span class="bucket-item">
-                ${escapeHTML(item)}
-                <button onclick="removeBucket(${index})">×</button>
-            </span>`;
-    }).join("");
+    const manualHTML = manualItems.map((item, index) => `
+        <span class="bucket-item">
+            ${escapeHTML(item)}
+            <button onclick="removeBucket(${index})">×</button>
+        </span>
+    `).join("");
 
     const savedHTML = databaseSavedPlaces.map(place => `
         <span class="bucket-item">
             ${escapeHTML(place.name)}
-            <button onclick="removeSavedPlace(${Number(place.id)})">×</button>
+            <button
+                title="Remove from wishlist"
+                onclick="removeSavedPlace(${Number(place.id)})">
+                ×
+            </button>
         </span>
     `).join("");
 
@@ -1470,7 +1498,6 @@ function renderBucketList() {
             Your wishlist is waiting for new adventures!
         </span>`;
 }
-
 function addBucketPrompt() {
     const name = prompt("Which destination do you want to add?");
 
@@ -1525,6 +1552,7 @@ localStorage.setItem(storageKey, JSON.stringify(items));
 }
 
 /* REMOVE DATABASE-SAVED DESTINATION */
+
 
 async function removeSavedPlace(destinationId) {
     const userId = localStorage.getItem("user_id");
@@ -1747,6 +1775,7 @@ function uploadMemories(key) {
     currentPhotoDestination = key;
 
     const input = document.getElementById("photoInput");
+    const trips = getMemoryWallPlaces();
 
     input.value = "";
     input.click();
@@ -1760,7 +1789,7 @@ document.getElementById("photoInput").addEventListener(
 
         if (!files.length) return;
 
-        const trips = getAllTrips();
+        const trips = getMemoryWallPlaces();
 
         const trip = trips.find(
             item => getTripKey(item) === currentPhotoDestination
@@ -1836,7 +1865,7 @@ document.getElementById("photoInput").addEventListener(
 /* MEMORY WALL */
 
 function renderMemoryWall() {
-    const trips = getAllTrips().filter(isCompleted);
+    const trips = getMemoryWallPlaces();
 
     const grid = document.getElementById("memoryGrid");
     const allPhotos = getPhotos();
@@ -1863,7 +1892,8 @@ function renderMemoryWall() {
                 <h3>Your wall is waiting for its first adventure!</h3>
 
                 <p>
-                    Mark a destination as visited in Your Travel Plans.<br>
+                   Save a destination to My Travel Wall, or mark a trip as visited.
+Then add your favourite photos and pin those memories here.<br>
                     Then add your favourite photos and pin those memories here.
                 </p>
             </div>`;
